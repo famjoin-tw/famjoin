@@ -240,11 +240,11 @@
   }
 
   function newEvent() {
-    var ws = weekends(8), me = D.me;
+    var me = D.me, minD = new Date(), maxD = new Date(), firstWe = weekends(1)[0] || new Date(); minD.setHours(0, 0, 0, 0); maxD.setHours(0, 0, 0, 0); maxD.setDate(maxD.getDate() + 180);
     $('#panel').innerHTML = '<h3>發起揪團</h3><form class="f" id="ef" style="margin-top:14px"><label class="l">活動名稱<input type="text" id="e-title" maxlength="30" required placeholder="例如：週六去公園，缺兩組家庭"></label>' +
       areaPicker('e', me.dist, '在哪個') +
       '<label class="l">地點（請選公園、圖書館、博物館這類公開場所）<input type="text" id="e-place" maxlength="30" required placeholder="例如：秋紅谷景觀生態公園"></label>' +
-      '<div class="two"><label class="l">日期<select id="e-day">' + ws.map(function (d) { return '<option value="' + ymd(d) + '">' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + dayName(d) + '</option>'; }).join('') + '</select></label>' +
+      '<div class="two"><label class="l">日期（可選未來 6 個月內）<input type="date" id="e-day" required min="' + ymd(minD) + '" max="' + ymd(maxD) + '" value="' + ymd(firstWe) + '"></label>' +
       '<label class="l">時段<select id="e-part"><option>上午</option><option selected>下午</option><option>晚上</option></select></label></div>' +
       '<div class="two"><label class="l">時間<input type="text" id="e-time" maxlength="20" value="14:00–16:00"></label><label class="l">總共幾組家庭（含你）<input type="number" id="e-need" min="2" max="10" value="3"></label></div>' +
       '<div class="two"><label class="l">孩子最小幾歲<input type="number" id="e-min" min="0" max="12" value="' + Math.min.apply(null, me.kids) + '"></label><label class="l">孩子最大幾歲<input type="number" id="e-max" min="0" max="12" value="' + Math.min(12, Math.max.apply(null, me.kids) + 1) + '"></label></div>' +
@@ -258,6 +258,7 @@
       var mn = +$('#e-min').value, mx = +$('#e-max').value, area = areaVal('e');
       if (!area) { toast('請選揪團的縣市和鄉鎮市區'); return; }
       if (!$('#e-place').value.trim()) { toast('請填地點'); return; }
+      if (!$('#e-day').value || $('#e-day').value < ymd(minD) || $('#e-day').value > ymd(maxD)) { toast('請選今天起 6 個月內的日期'); return; }
       if (mx < mn) { toast('孩子年齡範圍不對，最大要大於等於最小'); return; }
       act('createEvent', { title: $('#e-title').value.trim(), dist: area, place: $('#e-place').value.trim(), date: $('#e-day').value, part: $('#e-part').value, time: $('#e-time').value, need: Math.max(2, +$('#e-need').value || 3), min: mn, max: mx, note: $('#e-note').value, groupUrl: $('#e-group').value.trim() }, '揪團已發布')
         .then(function (r) { if (r) { evf = sameCity(area, D.me.dist) ? 'city' : 'all'; location.hash = '#events'; } });
