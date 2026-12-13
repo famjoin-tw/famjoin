@@ -152,6 +152,7 @@
   /* 配對頁的範圍：city 同縣市（預設）、dist 同一區，或其他縣市的名稱 */
   function inScope(f) {
     var me = D.me;
+    if (scope === 'all') return true;
     if (scope === 'dist') return f.dist === me.dist;
     if (scope === 'city') return sameCity(me.dist, f.dist);
     return cityOf(f.dist) === scope;
@@ -159,17 +160,17 @@
 
   function vMatch() {
     var me = D.me;
-    if (scope !== 'city' && scope !== 'dist' && CITIES.indexOf(scope) < 0) scope = 'city';
+    if (scope !== 'city' && scope !== 'dist' && scope !== 'all' && CITIES.indexOf(scope) < 0) scope = 'city';
     var res = D.families.filter(inScope).map(function (f) { return { f: f, r: matchScore(me, f) }; });
-    var myCity = cityOf(me.dist) || '同縣市', scopeName = scope === 'dist' ? areaLabel(me.dist) : scope === 'city' ? myCity : scope;
+    var myCity = cityOf(me.dist) || '同縣市', scopeName = scope === 'dist' ? areaLabel(me.dist) : scope === 'city' ? myCity : scope === 'all' ? '全台灣' : scope;
     var ok = res.filter(function (x) { return x.r.ok; }).sort(function (a, b) { return b.r.total - a.r.total; });
     var no = res.filter(function (x) { return !x.r.ok; });
     var evs = D.events.filter(function (e) { return !e.mine && forMe(e); }).slice(0, 2);
     return '<section class="hero"><div class="wrap"><div><h1>這個週末，跟誰一起出門放電？</h1><p>依孩子年齡、週末空檔、住的區域和興趣，幫你排出最合拍的家庭，並說明為什麼。</p><div class="mine">' + avatar(me, '#1f1a16') + '<span><b>' + esc(me.fam) + '</b>・' + esc(areaLabel(me.dist)) + '・孩子 ' + esc(kidsTxt(me.kids)) + '</span><a href="#me">編輯</a></div></div><div class="fig">' + HERO + '</div></div></section>' +
       '<div class="wrap">' + banners() +
-      '<section class="sec"><div class="sechead"><h2>' + esc(scopeName) + '最合拍的 ' + ok.length + ' 個家庭</h2><span class="sp"></span><div class="chips"><button class="chip ' + (scope === 'city' ? 'on' : '') + '" data-scope="city">' + esc(myCity) + '</button><button class="chip ' + (scope === 'dist' ? 'on' : '') + '" data-scope="dist">只看同一區</button>' +
-        '<select class="chip' + (scope !== 'city' && scope !== 'dist' ? ' on' : '') + '" id="scopeSel" aria-label="看其他縣市的家庭"><option value="">看其他縣市</option>' + CITIES.filter(function (c) { return c !== cityOf(me.dist); }).map(function (c) { return '<option ' + (c === scope ? 'selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div></div>' +
-      (ok.length ? '<div class="grid">' + ok.map(function (x) { return card(x.f, x.r); }).join('') + '</div>' : '<div class="empty">' + (res.length ? '沒有符合的家庭，試著放寬條件或多勾幾個空檔時段。' : esc(scopeName) + '目前還沒有其他家庭加入，邀請朋友一起來吧！也可以看看其他縣市。') + '</div>') +
+      '<section class="sec"><div class="sechead"><h2>' + esc(scopeName) + '最合拍的 ' + ok.length + ' 個家庭</h2><span class="sp"></span><div class="chips"><button class="chip ' + (scope === 'city' ? 'on' : '') + '" data-scope="city">' + esc(myCity) + '</button><button class="chip ' + (scope === 'dist' ? 'on' : '') + '" data-scope="dist">只看同一區</button><button class="chip ' + (scope === 'all' ? 'on' : '') + '" data-scope="all">全台灣（不限地區）</button>' +
+        '<select class="chip' + (scope !== 'city' && scope !== 'dist' && scope !== 'all' ? ' on' : '') + '" id="scopeSel" aria-label="看其他縣市的家庭"><option value="">看其他縣市</option>' + CITIES.filter(function (c) { return c !== cityOf(me.dist); }).map(function (c) { return '<option ' + (c === scope ? 'selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div></div>' +
+      (ok.length ? '<div class="grid">' + ok.map(function (x) { return card(x.f, x.r); }).join('') + '</div>' : '<div class="empty">' + (res.length ? '沒有符合的家庭，試著放寬條件或多勾幾個空檔時段。' : esc(scopeName) + '目前還沒有其他家庭加入，邀請朋友一起來吧！' + (scope === 'all' ? '' : '也可以看看其他縣市或全台灣。')) + '</div>') +
       (no.length ? '<details class="ex"><summary>有 ' + no.length + ' 個家庭暫不推薦（看原因）</summary><ul>' + no.map(function (x) { return '<li><b>' + esc(x.f.fam) + '</b>：' + esc(x.r.why) + '</li>'; }).join('') + '</ul></details>' : '') + '</section>' +
       (evs.length ? '<section class="sec"><div class="sechead"><h2>你有空的揪團</h2><span class="sp"></span><a href="#events">看全部揪團</a></div><div class="grid">' + evs.map(evCard).join('') + '</div></section>' : '') + '</div>';
   }
