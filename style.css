@@ -127,3 +127,5 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}
 .contact{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
 .contact code{font-size:16px;font-weight:700}
 .danger{color:var(--red)}
+.card.hl{outline:3px solid var(--or);outline-offset:2px}
+.banner .lnk{background:none;border:0;padding:0;color:var(--gr);font-weight:700;text-decoration:underline}

@@ -10,6 +10,7 @@
   var D = null;            // 後端回傳的全部資料
   var friend = true;       // 是否已加官方帳號好友
   var scope = 'city', evf = 'city', draftKids = null, lastLoad = 0;
+  var focusEid = '';       // 從 LINE 通知點進來要標出的揪團
 
   var $ = function (s) { return document.querySelector(s); };
   var view = $('#view');
@@ -84,9 +85,31 @@
     if (D.sent.indexOf(pid) >= 0) return 'sent';
     return '';
   }
+  /* 週末的揪團要對得上空檔；平日揪團沒有空檔可比，只看地區和年齡（和後端通知規則一致） */
   function forMe(e) {
-    var w = parseYmd(e.date).getDay() === 6 ? '六' : '日';
-    return sameCity(D.me.dist, e.dist) && D.me.slots.indexOf(w + e.part) >= 0 && D.me.kids.some(function (k) { return k >= e.min && k <= e.max; });
+    var wd = parseYmd(e.date).getDay();
+    var slotOk = wd === 6 ? D.me.slots.indexOf('六' + e.part) >= 0 : wd === 0 ? D.me.slots.indexOf('日' + e.part) >= 0 : true;
+    return sameCity(D.me.dist, e.dist) && slotOk && D.me.kids.some(function (k) { return k >= e.min && k <= e.max; });
+  }
+
+  /* ---------- 分享到 LINE（邀請朋友，網站才長得大） ---------- */
+  function appLink(q) {
+    var base = CFG.LIFF_ID ? 'https://liff.line.me/' + CFG.LIFF_ID : location.origin + location.pathname;
+    return base + (q ? '?' + q : '');
+  }
+  function shareLine(text) {
+    var url = 'https://line.me/R/share?text=' + encodeURIComponent(text);
+    if (!DEMO && window.liff && liff.isInClient && liff.isInClient()) liff.openWindow({ url: url, external: false });
+    else window.open(url, '_blank', 'noopener');
+  }
+  function shareEvent(eid) {
+    var e = D.events.filter(function (x) { return x.eid === eid; })[0]; if (!e) return;
+    var d = parseYmd(e.date), left = Math.max(0, e.need - 1 - e.members.length);
+    shareLine('一起去放電嗎？\n「' + e.title + '」\n📍 ' + areaLabel(e.dist) + '・' + e.place + '\n🗓 ' + (d.getMonth() + 1) + '/' + d.getDate() + '（' + dayName(d).slice(1) + '）' + e.part + ' ' + e.time +
+      '\n👧 適合 ' + e.min + '～' + e.max + ' 歲' + (left ? '，還缺 ' + left + ' 組家庭' : '') + '\n用「揪親子」報名：' + appLink('go=events&eid=' + encodeURIComponent(eid)));
+  }
+  function shareApp() {
+    shareLine('我在用「揪親子」找週末一起出門的家庭：依孩子年齡、空檔和住的區域配對，雙方都同意才交換 LINE。一起來吧！\n' + appLink(''));
   }
 
   /* ---------- 畫面 ---------- */
@@ -107,6 +130,11 @@
     setTabs(fn === vMatch ? 'match' : v);
     view.innerHTML = fn();
     if (BIND[v]) BIND[v]();
+    if (v === 'events' && focusEid) {
+      var el = document.getElementById('ev-' + focusEid);
+      if (el) setTimeout(function () { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50);
+      focusEid = '';
+    }
   }
 
   var HERO = '<svg viewBox="0 0 400 210" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><circle cx="320" cy="58" r="30" fill="#ffd23f"/><path d="M0 170 Q100 120 210 150 T400 140 V210 H0z" fill="#2e9d5b"/><path d="M0 190 Q140 160 260 182 T400 176 V210 H0z" fill="#17855a"/><rect x="58" y="96" width="10" height="70" fill="#7a4a24"/><circle cx="63" cy="88" r="30" fill="#1f9a62"/><circle cx="50" cy="100" r="18" fill="#2fb070"/><path d="M250 112 h40 v6 h-36 l50 52 h-10 z" fill="#ffd23f"/><rect x="286" y="112" width="6" height="60" fill="#fff"/><rect x="250" y="112" width="6" height="60" fill="#fff"/>' +
@@ -131,9 +159,12 @@
   function banners() {
     var out = '';
     if (DEMO) out += '<p class="note">示範模式：家庭都是虛構的，資料只存在這台裝置的瀏覽器。</p>';
-    if (!DEMO && !friend && CFG.OA_BASIC_ID) out += '<div class="banner">加入官方帳號好友，才收得到「有人想認識你」和每週推薦的通知。<a href="https://line.me/R/ti/p/' + encodeURIComponent(CFG.OA_BASIC_ID) + '">加好友</a></div>';
+    if (!DEMO && !friend && CFG.OA_BASIC_ID) out += '<div class="banner">加入官方帳號好友，才收得到「有人想認識你」、附近新揪團和每週推薦的通知。<a href="https://line.me/R/ti/p/' + encodeURIComponent(CFG.OA_BASIC_ID) + '">加好友</a></div>';
     if (D.received.length) out += '<div class="banner">有 ' + D.received.length + ' 個家庭想認識你們。<a href="#friends">去看看</a></div>';
     return out;
+  }
+  function inviteBox() {
+    return '<div class="banner invite">身邊有差不多年紀孩子的朋友嗎？家庭越多，配對越準。<button class="lnk" data-shareapp>用 LINE 邀請朋友</button></div>';
   }
 
   /* 縣市＋鄉鎮市區兩層選單（id 前綴 pre） */
@@ -171,6 +202,7 @@
       '<section class="sec"><div class="sechead"><h2>' + esc(scopeName) + '最合拍的 ' + ok.length + ' 個家庭</h2><span class="sp"></span><div class="chips"><button class="chip ' + (scope === 'city' ? 'on' : '') + '" data-scope="city">' + esc(myCity) + '</button><button class="chip ' + (scope === 'dist' ? 'on' : '') + '" data-scope="dist">只看同一區</button><button class="chip ' + (scope === 'all' ? 'on' : '') + '" data-scope="all">全台灣（不限地區）</button>' +
         '<select class="chip' + (scope !== 'city' && scope !== 'dist' && scope !== 'all' ? ' on' : '') + '" id="scopeSel" aria-label="看其他縣市的家庭"><option value="">看其他縣市</option>' + CITIES.filter(function (c) { return c !== cityOf(me.dist); }).map(function (c) { return '<option ' + (c === scope ? 'selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div></div>' +
       (ok.length ? '<div class="grid">' + ok.map(function (x) { return card(x.f, x.r); }).join('') + '</div>' : '<div class="empty">' + (res.length ? '沒有符合的家庭，試著放寬條件或多勾幾個空檔時段。' : esc(scopeName) + '目前還沒有其他家庭加入，邀請朋友一起來吧！' + (scope === 'all' ? '' : '也可以看看其他縣市或全台灣。')) + '</div>') +
+      inviteBox() +
       (no.length ? '<details class="ex"><summary>有 ' + no.length + ' 個家庭暫不推薦（看原因）</summary><ul>' + no.map(function (x) { return '<li><b>' + esc(x.f.fam) + '</b>：' + esc(x.r.why) + '</li>'; }).join('') + '</ul></details>' : '') + '</section>' +
       (evs.length ? '<section class="sec"><div class="sechead"><h2>你有空的揪團</h2><span class="sp"></span><a href="#events">看全部揪團</a></div><div class="grid">' + evs.map(evCard).join('') + '</div></section>' : '') + '</div>';
   }
@@ -219,18 +251,21 @@
     var btn = e.mine ? '<span class="meta">你是發起人</span><button class="btn ghost sm" data-cancelev="' + esc(e.eid) + '">取消揪團</button>'
       : e.joined ? '<button class="btn ghost sm" data-leave="' + esc(e.eid) + '">取消報名</button>'
       : '<button class="btn sm" data-join="' + esc(e.eid) + '" ' + (left ? '' : 'disabled') + '>我們要參加</button>';
-    return '<article class="card ev"><div class="date"><b>' + (d.getMonth() + 1) + '/' + d.getDate() + '</b><span>' + dayName(d) + esc(e.part) + '</span></div><div style="display:grid;gap:6px"><div class="row"><h3>' + esc(e.title) + '</h3>' + (forMe(e) ? '<span class="tag">適合你家</span>' : '') + '</div>' +
+    var share = '<button class="btn ghost sm" data-shareev="' + esc(e.eid) + '">分享到 LINE</button>';
+    return '<article class="card ev' + (e.eid === focusEid ? ' hl' : '') + '" id="ev-' + esc(e.eid) + '"><div class="date"><b>' + (d.getMonth() + 1) + '/' + d.getDate() + '</b><span>' + dayName(d) + esc(e.part) + '</span></div><div style="display:grid;gap:6px"><div class="row"><h3>' + esc(e.title) + '</h3>' + (forMe(e) ? '<span class="tag">適合你家</span>' : '') + '</div>' +
       '<div class="meta">' + esc(areaLabel(e.dist)) + '・' + esc(e.place) + '・' + esc(e.time) + '・孩子 ' + e.min + '–' + e.max + ' 歲</div>' +
       '<div class="seats" aria-label="已有 ' + n + ' 組，共 ' + e.need + ' 組">' + seats + '</div>' +
       '<div class="meta">' + (left ? '已有 ' + n + ' 組，<b style="color:var(--or)">還缺 ' + left + ' 組</b>' : '已額滿') + '</div>' +
       '<div class="meta">參加：' + who + '</div>' +
       (e.note ? '<p class="meta">' + esc(e.note) + '</p>' : '') +
       (e.groupUrl ? '<a class="btn grn sm" href="' + esc(e.groupUrl) + '" target="_blank" rel="noopener">加入揪團 LINE 群組</a>' : '') +
-      '<div class="row">' + btn + '</div></div></article>';
+      '<div class="row">' + btn + share + '</div></div></article>';
   }
 
   function vEvents() {
     var l = D.events;
+    if (focusEid && !l.some(function (e) { return e.eid === focusEid; })) { focusEid = ''; toast('這個揪團已經結束或取消了'); }
+    if (focusEid) evf = 'all';
     if (evf === 'city') l = l.filter(function (e) { return sameCity(D.me.dist, e.dist) || e.mine || e.joined; });
     if (evf === 'me') l = l.filter(forMe);
     if (evf === 'joined') l = l.filter(function (e) { return e.joined || e.mine; });
@@ -261,7 +296,7 @@
       if (!$('#e-place').value.trim()) { toast('請填地點'); return; }
       if (!$('#e-day').value || $('#e-day').value < ymd(minD) || $('#e-day').value > ymd(maxD)) { toast('請選今天起 6 個月內的日期'); return; }
       if (mx < mn) { toast('孩子年齡範圍不對，最大要大於等於最小'); return; }
-      act('createEvent', { title: $('#e-title').value.trim(), dist: area, place: $('#e-place').value.trim(), date: $('#e-day').value, part: $('#e-part').value, time: $('#e-time').value, need: Math.max(2, +$('#e-need').value || 3), min: mn, max: mx, note: $('#e-note').value, groupUrl: $('#e-group').value.trim() }, '揪團已發布')
+      act('createEvent', { title: $('#e-title').value.trim(), dist: area, place: $('#e-place').value.trim(), date: $('#e-day').value, part: $('#e-part').value, time: $('#e-time').value, need: Math.max(2, +$('#e-need').value || 3), min: mn, max: mx, note: $('#e-note').value, groupUrl: $('#e-group').value.trim() }, function (r) { return r.notified ? '揪團已發布，已通知附近 ' + r.notified + ' 個適合的家庭' : '揪團已發布，記得分享到 LINE 揪朋友'; })
         .then(function (r) { if (r) { evf = sameCity(area, D.me.dist) ? 'city' : 'all'; location.hash = '#events'; } });
     };
   }
@@ -308,7 +343,7 @@
       '<label class="check"><input type="checkbox" id="p-car" ' + (m.car ? 'checked' : '') + '>我們有車，可以去比較遠的地方</label>' +
       '<label class="l">簡單介紹<textarea id="p-intro" maxlength="80" placeholder="例如：週末常去公園，想找年齡相近的玩伴">' + esc(m.intro) + '</textarea></label>' +
       '<label class="l">你的 LINE ID<input type="text" id="p-line" maxlength="30" value="' + esc(m.lineId) + '" required autocomplete="off" placeholder="LINE 設定 > 個人檔案 > ID"><small>只有雙方都按「想認識」配對成功後，對方才看得到。請確認 LINE 隱私設定有開「允許利用 ID 加入好友」。</small></label>' +
-      '<label class="check"><input type="checkbox" id="p-push" ' + (m.pushOptIn ? 'checked' : '') + '>用 LINE 通知我：有人想認識我、配對成功、每週推薦 3 個合拍家庭</label>' +
+      '<label class="check"><input type="checkbox" id="p-push" ' + (m.pushOptIn ? 'checked' : '') + '>用 LINE 通知我：有人想認識我、配對成功、附近適合的新揪團、揪團前一天提醒、每週推薦合拍家庭</label>' +
       (reg ? '' : '<div class="consent"><label class="check"><input type="checkbox" id="p-consent" required><span><b>我同意以下事項</b><ul><li>我是孩子的家長或監護人。</li><li>平台只保存孩子的年齡，不收孩子的名字和照片。</li><li>雙方都按「想認識」後，平台會把我的 LINE ID 給對方家庭。</li><li>我已讀過「安全」頁的見面約定，並可隨時刪除我的資料。</li></ul></span></label></div>') +
       '<div class="row"><button class="btn" type="submit">' + (reg ? '儲存並重新配對' : '建立並開始配對') + '</button>' + (reg ? '<button class="btn ghost" type="button" id="delme">刪除我的資料</button>' : '') + (DEMO ? '<button class="btn ghost" type="button" id="reset">重設示範資料</button>' : '') + '</div></form></section></div>';
   }
@@ -379,6 +414,8 @@
       if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = '再按一次確定取消'; return; }
       act('cancelEvent', { eid: d.cancelev }, '揪團已取消，已報名的家庭會收到通知');
     }
+    else if (d.shareev) shareEvent(d.shareev);
+    else if ('shareapp' in d) shareApp();
     else if (d.copy) { (navigator.clipboard ? navigator.clipboard.writeText(d.copy) : Promise.reject()).then(function () { toast('已複製 LINE ID'); }, function () { toast('請長按 LINE ID 自己複製'); }); }
   });
   document.addEventListener('change', function (e) {
@@ -412,7 +449,19 @@
 
   function fail(msg) { view.innerHTML = '<div class="wrap"><div class="empty">' + esc(msg) + '<br><br><button class="btn" onclick="location.reload()">重新載入</button></div></div>'; }
 
+  /* 從 LINE 通知或分享連結點進來：?go=events&eid=… / ?go=friends
+     LIFF 會把查詢字串包在 liff.state 裡，兩種都讀 */
+  function readGo() {
+    var q = new URLSearchParams(location.search), st = q.get('liff.state');
+    if (st) { var i = st.indexOf('?'); if (i >= 0) q = new URLSearchParams(st.slice(i + 1)); }
+    var go = q.get('go'), eid = q.get('eid') || '';
+    if (['match', 'events', 'friends', 'me', 'safety'].indexOf(go) < 0) return;
+    if (/^[A-Za-z0-9]{1,40}$/.test(eid)) focusEid = eid;
+    history.replaceState(null, '', location.pathname + '#' + go);
+  }
+
   function start() {
+    readGo();
     if (DEMO) {
       $('#modeTag').hidden = false;
       return DemoBackend.handle('bootstrap').then(function (r) { D = r; render(); });

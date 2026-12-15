@@ -100,7 +100,10 @@ var DemoBackend = (function () {
     unlike: function (d) { S.likes = S.likes.filter(function (l) { return !(l[0] === 'me' && l[1] === d.pid); }); return {}; },
     block: function (d) {
       if (!blocked(d.pid)) S.blocks.push(d.pid);
-      S.joins = S.joins.filter(function (j) { if (j[1] !== 'me') return true; var e = S.events.filter(function (x) { return x.eid === j[0]; })[0]; return !(e && e.hostPid === d.pid); });
+      S.joins = S.joins.filter(function (j) {
+        var e = S.events.filter(function (x) { return x.eid === j[0]; })[0]; if (!e) return true;
+        return !((j[1] === 'me' && e.hostPid === d.pid) || (j[1] === d.pid && e.hostPid === 'me'));
+      });
       return {};
     },
     unblock: function (d) { S.blocks = S.blocks.filter(function (p) { return p !== d.pid; }); return {}; },
@@ -114,7 +117,9 @@ var DemoBackend = (function () {
       if (!isArea(d.dist)) err('BAD', '請選揪團的縣市和鄉鎮市區');
       if (!String(d.place || '').trim()) err('BAD', '請填地點');
       S.events.push({ eid: 'm' + Date.now(), dist: d.dist, hostPid: 'me', title: d.title || '週末親子出遊', place: d.place, date: d.date, part: d.part, time: d.time, min: d.min, max: d.max, need: d.need, note: d.note, groupUrl: d.groupUrl || '', status: 'open' });
-      return {};
+      // 示範：模擬後端「通知附近適合的家庭」，回傳通知了幾家
+      var n = FAMS.filter(function (f) { return sameCity(f.dist, d.dist) && f.kids.some(function (k) { return k >= d.min && k <= d.max; }); }).length;
+      return { notified: Math.min(n, 15) };
     },
     joinEvent: function (d) {
       var e = S.events.filter(function (x) { return x.eid === d.eid; })[0];
